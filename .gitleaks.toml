@@ -1,0 +1,13 @@
+# Secret-scanner configuration (gitleaks).
+# The tests contain obviously fake keys on purpose, to prove that logging redacts them
+# and that the production config guard rejects them. They are not real credentials.
+title = "ForgeObserver gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fake credentials used as test fixtures"
+paths = [
+  '''tests/''',
+]

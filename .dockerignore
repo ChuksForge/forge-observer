@@ -1,0 +1,14 @@
+.git
+.github
+**/node_modules
+**/.next
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.venv
+tests
+docs
+*.tar.gz
+.env
+.env.*
+!.env.example

@@ -1,0 +1,40 @@
+{
+  "title": "ForgeObserver Overview",
+  "uid": "forge-overview",
+  "schemaVersion": 38,
+  "panels": [
+    {
+      "title": "Requests per minute",
+      "type": "timeseries",
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8},
+      "targets": [
+        {
+          "expr": "rate(http_requests_total{job=\"forge-ingest\"}[1m]) * 60",
+          "legendFormat": "Ingest RPM"
+        }
+      ]
+    },
+    {
+      "title": "Ingest API p95 latency (ms)",
+      "type": "timeseries",
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, rate(http_request_duration_seconds_bucket{job=\"forge-ingest\"}[5m])) * 1000",
+          "legendFormat": "p95 latency ms"
+        }
+      ]
+    },
+    {
+      "title": "Redis queue depth",
+      "type": "stat",
+      "gridPos": {"x": 0, "y": 8, "w": 6, "h": 4},
+      "targets": [
+        {
+          "expr": "redis_list_length{key=\"forge:ingest:spans\"}",
+          "legendFormat": "Queue depth"
+        }
+      ]
+    }
+  ]
+}

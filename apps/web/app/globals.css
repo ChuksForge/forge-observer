@@ -1,0 +1,5 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Theme tokens, base styles and the app shell live in styles/theme.css (imported by the root layout). */

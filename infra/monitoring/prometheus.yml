@@ -1,0 +1,40 @@
+# infra/monitoring/prometheus.yml
+#
+# Prometheus scrape configuration for ForgeObserver.
+# Start with: docker compose --profile monitoring up
+#
+# Scraped targets:
+#   forge-api     :8000/metrics   (FastAPI + process metrics via prometheus-fastapi-instrumentator)
+#   forge-ingest  :8001/metrics   (ingest service)
+#   postgres      :9187/metrics   (postgres_exporter sidecar)
+#   redis         :9121/metrics   (redis_exporter sidecar)
+
+global:
+  scrape_interval:     15s
+  evaluation_interval: 15s
+  external_labels:
+    env: development
+
+scrape_configs:
+
+  - job_name: forge-api
+    static_configs:
+      - targets: ['api:8000']
+    metrics_path: /metrics
+
+  - job_name: forge-ingest
+    static_configs:
+      - targets: ['ingest:8001']
+    metrics_path: /metrics
+
+  - job_name: postgres
+    static_configs:
+      - targets: ['postgres-exporter:9187']
+
+  - job_name: redis
+    static_configs:
+      - targets: ['redis-exporter:9121']
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']

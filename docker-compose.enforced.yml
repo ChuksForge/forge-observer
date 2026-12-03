@@ -1,0 +1,30 @@
+# docker-compose.enforced.yml
+#
+# Overlay that turns on tenancy:
+#   docker compose -f docker-compose.yml -f docker-compose.enforced.yml up -d     (or: make up-enforced)
+#
+# Prerequisites: `make db-init` (applies migration 008) and `make db-app-role`.
+#
+#   * API and ingest require API keys; the API also accepts Clerk session tokens.
+#   * The API connects as the restricted `forge_app` role so row-level security isolates
+#     tenants. Ingest and the workers keep the owner role (trusted, cross-tenant by design).
+#   * Put real secrets in .env (CLERK_*, STRIPE_*, FORGE_APP_DB_PASSWORD).
+services:
+  api:
+    environment:
+      FORGE_AUTH_MODE: enforced
+      DATABASE_URL: postgresql://forge_app:${FORGE_APP_DB_PASSWORD:-forge_app}@postgres:5432/forge_obs
+      REDIS_URL: redis://redis:6379/0
+      CLERK_JWKS_URL: ${CLERK_JWKS_URL:-}
+      CLERK_ISSUER: ${CLERK_ISSUER:-}
+      CLERK_AUTHORIZED_PARTIES: ${CLERK_AUTHORIZED_PARTIES:-http://localhost:3000}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      STRIPE_PRICE_PRO: ${STRIPE_PRICE_PRO:-}
+      FORGE_APP_URL: ${FORGE_APP_URL:-http://localhost:3000}
+    depends_on:
+      redis:
+        condition: service_healthy
+  ingest:
+    environment:
+      FORGE_AUTH_MODE: enforced

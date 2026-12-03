@@ -1,0 +1,30 @@
+flowchart LR
+  subgraph client["Your application"]
+    SDK["forge-sdk (Python)<br/>patches Anthropic and OpenAI clients"]
+  end
+
+  subgraph hot["Hot path (off the request path)"]
+    ING["Ingest API :8001<br/>API key auth, validation,<br/>monthly cap (429)"]
+    Q[("Redis<br/>span queue")]
+  end
+
+  subgraph async["Async processing"]
+    WRK["Queue consumer<br/>batched inserts"]
+    BEAT["Celery beat + workers<br/>rollups, hallucination scoring,<br/>alert evaluation, retention"]
+  end
+
+  DB[("PostgreSQL 16<br/>spans, hourly rollups,<br/>row-level security per org")]
+  API["Dashboard API :8000<br/>FastAPI: analytics, traces, evals,<br/>alerts, prompts, cache, guardrails,<br/>org, keys, billing"]
+  WEB["Dashboard :3000<br/>Next.js 14"]
+
+  JUDGE["Claude (judge model)"]
+  NOTIFY["Slack, email, webhooks"]
+  STRIPE["Stripe"]
+
+  SDK -- "POST /ingest/spans<br/>batched, async" --> ING
+  ING --> Q --> WRK --> DB
+  BEAT <--> DB
+  BEAT -- "score responses" --> JUDGE
+  BEAT -- "incidents" --> NOTIFY
+  DB --> API --> WEB
+  API <--> STRIPE

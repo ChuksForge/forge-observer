@@ -1,0 +1,64 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.backends.legacy:build"
+
+# ── SDK package (installable) ─────────────────────────────────
+[project]
+name = "forge-sdk"
+version = "0.1.0"
+description = "ForgeObserver Python SDK — LLM observability for production AI systems"
+readme = "packages/sdk/python/README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "ChuksForge", email = "hello@chuksforge.dev" }]
+keywords = ["llm", "observability", "tracing", "monitoring", "ai"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+]
+
+dependencies = [
+    "httpx>=0.27.0",
+    "pydantic>=2.0.0",
+]
+
+[project.optional-dependencies]
+anthropic = ["anthropic>=0.34.0"]
+openai    = ["openai>=1.40.0"]
+all       = ["anthropic>=0.34.0", "openai>=1.40.0"]
+dev       = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.23.0",
+    "pytest-mock>=3.14.0",
+    "respx>=0.21.0",          # mock httpx in tests
+    "ruff>=0.6.0",
+    "mypy>=1.11.0",
+]
+
+# ── Tool configs ──────────────────────────────────────────────
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]  # line length handled by formatter
+
+[tool.ruff.isort]
+known-first-party = ["forge_sdk"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = false
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+python_files = ["test_*.py", "*_test.py"]
+python_functions = ["test_*"]
+
+[tool.setuptools.packages.find]
+where = ["packages/sdk/python"]

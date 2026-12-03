@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ForgeObserver live demo</title>
+  <meta name="description" content="Interactive demo of ForgeObserver, an LLM observability and debugging platform. Runs entirely in your browser with generated sample data." />
+  <script>
+    // Apply the saved theme before first paint (light is the default).
+    try { var t = localStorage.getItem('forge.theme'); document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light'); }
+    catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
+  </script>
+  <link rel="stylesheet" href="./bundle.css" />
+</head>
+<body>
+  <div id="root"></div>
+  <noscript>The ForgeObserver demo needs JavaScript.</noscript>
+  <script src="./bundle.js"></script>
+</body>
+</html>

@@ -1,0 +1,198 @@
+# ══════════════════════════════════════════════════════════════
+# ForgeObserver — Local Development Stack
+# ══════════════════════════════════════════════════════════════
+# Usage:
+#   docker compose up           # start all services
+#   docker compose up --build   # rebuild after code changes
+#   docker compose down -v      # stop + wipe volumes
+#
+# Services:
+#   postgres  :5432   Core database
+#   redis     :6379   Queue + cache
+#   ingest    :8001   SDK span ingestion endpoint
+#   api       :8000   Dashboard read API
+#   worker    :—      Celery span consumer (no exposed port)
+#
+# After starting, apply schema:
+#   docker compose exec postgres psql -U forge forge_obs -f /schema/schema.sql
+# ══════════════════════════════════════════════════════════════
+
+services:
+
+  # ── PostgreSQL ────────────────────────────────────────────────
+  postgres:
+    # pgvector build of Postgres 16 (semantic cache). NOTE: Debian-based, unlike the
+    # previous alpine image. Do not point it at an existing alpine data volume: run
+    # `make db-reset` (dev data is recreated) or dump and restore.
+    image: pgvector/pgvector:pg16
+    container_name: forge_postgres
+    environment:
+      POSTGRES_USER: forge
+      POSTGRES_PASSWORD: forge
+      POSTGRES_DB: forge_obs
+    ports:
+      - "5411:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./data/seed/schema.sql:/schema/schema.sql:ro
+      - ./data/seed/002_phase2_indexes.sql:/schema/002_phase2_indexes.sql:ro
+      - ./data/seed/003_phase3_scoring.sql:/schema/003_phase3_scoring.sql:ro
+      - ./data/seed/004_phase4_eval.sql:/schema/004_phase4_eval.sql:ro
+      - ./data/seed/005_phase5_alerts.sql:/schema/005_phase5_alerts.sql:ro
+      - ./data/seed/006_phase6_prompts.sql:/schema/006_phase6_prompts.sql:ro
+      - ./data/seed/007_phase7_cache.sql:/schema/007_phase7_cache.sql:ro
+      - ./data/seed/008_phase8_tenancy.sql:/schema/008_phase8_tenancy.sql:ro
+      - ./data/seed/009_phase9_ops.sql:/schema/009_phase9_ops.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U forge -d forge_obs"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # ── Redis ─────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: forge_redis
+    ports:
+      - "6371:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  # ── Ingest API ────────────────────────────────────────────────
+  ingest:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.ingest
+    container_name: forge_ingest
+    ports:
+      - "8003:8001"
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      DATABASE_URL: postgresql://forge:forge@postgres:5432/forge_obs
+      FORGE_ENV: development
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    volumes:
+      - ./apps/ingest:/app/apps/ingest:ro
+      - ./packages:/app/packages:ro
+
+  # ── Main API ──────────────────────────────────────────────────
+  api:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.api
+    container_name: forge_api
+    ports:
+      - "8002:8000"
+    environment:
+      DATABASE_URL: postgresql://forge:forge@postgres:5432/forge_obs
+      REDIS_URL: redis://redis:6379/0
+      ALLOWED_ORIGINS: "http://localhost:3000,http://localhost:5173"
+      FORGE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    volumes:
+      - ./apps/api:/app/apps/api:ro
+      - ./packages:/app/packages:ro
+
+  # ── Span Consumer Worker ──────────────────────────────────────
+  worker:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.worker
+    container_name: forge_worker
+    environment:
+      DATABASE_URL: postgresql://forge:forge@postgres:5432/forge_obs
+      REDIS_URL: redis://redis:6379/0
+      FORGE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    volumes:
+      - ./apps/worker:/app/apps/worker:ro
+      - ./packages:/app/packages:ro
+
+  # ── Celery worker: runs the periodic + on-demand tasks ────────
+  celery:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.worker
+    container_name: forge_celery
+    command: ["celery", "-A", "apps.worker.worker", "worker", "--loglevel=info", "--concurrency=2"]
+    env_file: [.env]
+    environment:
+      DATABASE_URL: postgresql://forge:forge@postgres:5432/forge_obs
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ── Celery beat: the scheduler. Run EXACTLY ONE replica. ──────
+  beat:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.worker
+    container_name: forge_beat
+    command: ["celery", "-A", "apps.worker.worker", "beat", "--loglevel=info",
+              "--schedule=/tmp/celerybeat-schedule"]
+    env_file: [.env]
+    environment:
+      DATABASE_URL: postgresql://forge:forge@postgres:5432/forge_obs
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ── Redis Commander (dev UI) ──────────────────────────────────
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: forge_redis_ui
+    environment:
+      REDIS_HOSTS: "local:redis:6379"
+    ports:
+      - "8082:8081"
+    depends_on:
+      - redis
+    profiles:
+      - debug   # Only starts with: docker compose --profile debug up
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  default:
+    name: forge_network
